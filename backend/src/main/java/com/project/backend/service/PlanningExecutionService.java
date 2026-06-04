@@ -2,6 +2,8 @@ package com.project.backend.service;
 
 import com.project.backend.entites.*;
 import com.project.backend.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -14,8 +16,13 @@ import java.util.Optional;
 @Service
 public class PlanningExecutionService {
 
+    private static final Logger log = LoggerFactory.getLogger(PlanningExecutionService.class);
+
     @Autowired
     private PlanArrosageAccepteRepository planRepository;
+
+    @Autowired
+    private ManualWateringScheduleRepository manualWateringScheduleRepository;
 
     @Autowired
     private SystemeArrosageRepository systemeRepository;
@@ -44,8 +51,32 @@ public class PlanningExecutionService {
         LocalDateTime now = LocalDateTime.now();
         List<PlanArrosageAccepte> duePlans = planRepository.findByActifTrueAndProchainArrosageBefore(now);
 
+        if (!duePlans.isEmpty()) {
+            log.info("PlanningExecutionService: {} plan(s) automatique(s) à exécuter (now={})", duePlans.size(), now);
+        } else {
+            log.debug("PlanningExecutionService: aucun plan automatique à exécuter (now={})", now);
+        }
+
         for (PlanArrosageAccepte plan : duePlans) {
             executePlan(plan);
+        }
+    }
+
+    @Scheduled(cron = "*/10 * * * * *")
+    @Transactional
+    public void checkAndExecuteManualSchedules() {
+        LocalDateTime now = LocalDateTime.now();
+
+        List<ManualWateringSchedule> toStart = manualWateringScheduleRepository
+                .findByStatusAndScheduledAtLessThanEqual(ManualWateringSchedule.Status.PENDING, now);
+        for (ManualWateringSchedule schedule : toStart) {
+            startManualSchedule(schedule, now);
+        }
+
+        List<ManualWateringSchedule> toStop = manualWateringScheduleRepository
+                .findByStatusAndStopAtLessThanEqual(ManualWateringSchedule.Status.RUNNING, now);
+        for (ManualWateringSchedule schedule : toStop) {
+            stopManualSchedule(schedule, now);
         }
     }
 
@@ -58,19 +89,19 @@ public class PlanningExecutionService {
             // Trouver le système d'arrosage (on prend le premier par défaut ou celui lié à la culture)
             // Dans ce projet, il semble y avoir un système par défaut
             Optional<SystemeArrosage> systemeOpt = systemeRepository.findAll().stream().findFirst();
-            
+
             if (systemeOpt.isEmpty()) {
-                System.err.println("Aucun système d'arrosage trouvé pour exécuter le plan de " + plante.getNom());
+                log.warn("Aucun système d'arrosage trouvé pour exécuter le plan {}", plan.getId());
                 return;
             }
 
             SystemeArrosage systeme = systemeOpt.get();
-            
+
             // Récupérer la dernière mesure depuis SensorData
             SensorData latestData = sensorDataRepository.findTopByOrderByTimestampDesc();
-            
+
             if (latestData == null) {
-                System.err.println("Aucune donnée capteur disponible dans SensorData");
+                log.warn("Aucune donnée capteur disponible dans SensorData (planId={})", plan.getId());
                 return;
             }
 
@@ -79,30 +110,31 @@ public class PlanningExecutionService {
             float seuilHumidite = culture.getSeuilHumiditeMin();
 
             // LOGIQUE DEMANDÉE :
-            
+
             // 1. Si le niveau d'eau est trop faible (distance représente ici le niveau d'eau)
             if (distance < 20.0f) {
                 emailService.sendLowWaterLevelNoWateringEmail(user.getEmail(), plante.getNom());
-                System.out.println("Plan ignoré pour " + plante.getNom() + " : Niveau d'eau faible (" + distance + "%)");
-                
+                log.info("Plan ignoré (niveau d'eau faible) (planId={}, plante={}, niveauEau={})", plan.getId(), plante.getNom(), distance);
+
                 // Enregistrer l'échec dans l'historique
                 HistoriqueArrosage historique = new HistoriqueArrosage(systeme, new java.util.Date(), 0, 0, "ECHOUE");
                 historiqueArrosageRepository.save(historique);
-            } 
+            }
             // 2. Si le sol est déjà humide
             else if (humiditeActuelle > seuilHumidite) {
                 emailService.sendSoilWetNoWateringEmail(user.getEmail(), plante.getNom(), (int) humiditeActuelle);
-                System.out.println("Plan ignoré pour " + plante.getNom() + " : Sol déjà humide (" + humiditeActuelle + "%)");
-                
+                log.info("Plan ignoré (sol humide) (planId={}, plante={}, humiditeActuelle={}, seuilMin={})",
+                        plan.getId(), plante.getNom(), humiditeActuelle, seuilHumidite);
+
                 // Enregistrer l'annulation dans l'historique
                 HistoriqueArrosage historique = new HistoriqueArrosage(systeme, new java.util.Date(), 0, 0, "ANNULE");
                 historiqueArrosageRepository.save(historique);
-            } 
+            }
             // 3. Sinon, on déclenche l'arrosage
             else {
                 // Activer la pompe dans l'état (Real-time)
                 systemeArrosageStateService.updatePumpState(true, "PLAN_" + plante.getNom());
-                
+
                 // Activer la pompe dans l'entité (Database)
                 systeme.setPompeActive(true);
                 systemeRepository.save(systeme);
@@ -127,7 +159,8 @@ public class PlanningExecutionService {
 
                 // Envoyer l'email
                 emailService.sendWateringTriggeredEmail(user.getEmail(), plante.getNom(), plan.getDureeMinutes());
-                System.out.println("Arrosage déclenché pour " + plante.getNom() + " (Planifié)");
+                log.info("Arrosage déclenché (planifié) (planId={}, plante={}, dureeMinutes={}, quantiteEau={})",
+                        plan.getId(), plante.getNom(), plan.getDureeMinutes(), plan.getQuantiteEau());
             }
 
             // Mettre à jour la date du prochain arrosage
@@ -135,7 +168,54 @@ public class PlanningExecutionService {
             planRepository.save(plan);
 
         } catch (Exception e) {
-            System.err.println("Erreur lors de l'exécution du plan " + plan.getId() + " : " + e.getMessage());
+            log.error("Erreur lors de l'exécution du plan {}", plan.getId(), e);
+        }
+    }
+
+    private void startManualSchedule(ManualWateringSchedule schedule, LocalDateTime now) {
+        try {
+            if (schedule.getDurationSeconds() == null || schedule.getDurationSeconds() <= 0) {
+                schedule.setStatus(ManualWateringSchedule.Status.FAILED);
+                schedule.setLastError("Durée invalide");
+                schedule.setFinishedAt(now);
+                manualWateringScheduleRepository.save(schedule);
+                return;
+            }
+
+            schedule.setStartedAt(now);
+            schedule.setStopAt(now.plusSeconds(schedule.getDurationSeconds()));
+            schedule.setStatus(ManualWateringSchedule.Status.RUNNING);
+            manualWateringScheduleRepository.save(schedule);
+
+            systemeArrosageStateService.updatePumpState(true, "MANUAL_SCHEDULE_" + schedule.getId());
+            log.info("Arrosage manuel démarré (scheduleId={}, planteId={}, amountMl={}, durationSeconds={}, stopAt={})",
+                    schedule.getId(),
+                    schedule.getPlante() != null ? schedule.getPlante().getId() : null,
+                    schedule.getAmountMl(),
+                    schedule.getDurationSeconds(),
+                    schedule.getStopAt());
+        } catch (Exception e) {
+            schedule.setStatus(ManualWateringSchedule.Status.FAILED);
+            schedule.setLastError(e.getMessage());
+            schedule.setFinishedAt(now);
+            manualWateringScheduleRepository.save(schedule);
+            log.error("Erreur lors du démarrage de l'arrosage manuel (scheduleId={})", schedule.getId(), e);
+        }
+    }
+
+    private void stopManualSchedule(ManualWateringSchedule schedule, LocalDateTime now) {
+        try {
+            systemeArrosageStateService.updatePumpState(false, "MANUAL_SCHEDULE_" + schedule.getId());
+            schedule.setStatus(ManualWateringSchedule.Status.DONE);
+            schedule.setFinishedAt(now);
+            manualWateringScheduleRepository.save(schedule);
+            log.info("Arrosage manuel terminé (scheduleId={})", schedule.getId());
+        } catch (Exception e) {
+            schedule.setStatus(ManualWateringSchedule.Status.FAILED);
+            schedule.setLastError(e.getMessage());
+            schedule.setFinishedAt(now);
+            manualWateringScheduleRepository.save(schedule);
+            log.error("Erreur lors de l'arrêt de l'arrosage manuel (scheduleId={})", schedule.getId(), e);
         }
     }
 }

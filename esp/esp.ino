@@ -5,8 +5,8 @@
 #define TRIG_PIN     5
 #define ECHO_PIN     18
 #define RELAIS_PIN   27
-const char* ssid = "ilyes";
-const char* password = "11223344";
+const char* ssid = "WiFi-Ens";
+const char* password = "Iset@Jendouba2020";
 String serverUrl = "http://192.168.100.7:8082";
 String adresseMac = "";
 String modeFonctionnement = "AUTOMATIQUE";

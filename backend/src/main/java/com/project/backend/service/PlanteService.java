@@ -4,6 +4,7 @@ import com.project.backend.entites.Plante;
 import com.project.backend.repository.PlanteRepository;
 import com.project.backend.repository.CultureRepository;
 import com.project.backend.repository.PlanArrosageAccepteRepository;
+import com.project.backend.repository.ManualWateringScheduleRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,9 @@ public class PlanteService {
 
     @Autowired
     private PlanArrosageAccepteRepository planArrosageAccepteRepository;
+
+    @Autowired
+    private ManualWateringScheduleRepository manualWateringScheduleRepository;
 
     // ================================================================
     // CRUD OPERATIONS
@@ -94,6 +98,9 @@ public class PlanteService {
         
         // Remove referencing rows from plans_arrosage_acceptes
         planArrosageAccepteRepository.deleteByPlante(plante);
+
+        // Remove referencing rows from manual_watering_schedules
+        manualWateringScheduleRepository.deleteByPlante(plante);
 
         planteRepository.delete(plante);
     }

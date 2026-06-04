@@ -36,9 +36,6 @@ public class User {
     @Column(nullable = false)
     private String username;
 
-    @Column(unique = true)
-    private String firebaseUid;
-
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Notification> notifications;
 
@@ -58,7 +55,7 @@ public class User {
 
     // Constructeur complet
     public User(String firstName, String lastName, String email, String password,
-                 String username, String firebaseUid) {
+                 String username) {
         this.firstName = firstName;
         this.lastName = lastName;
         this.email = email;
@@ -67,7 +64,6 @@ public class User {
         this.createdAt = LocalDate.now();
         this.profileImg = null;
         this.username = username != null ? username : email;
-        this.firebaseUid = firebaseUid;
     }
 
     // Getters et setters (les vôtres sont corrects)
@@ -141,14 +137,6 @@ public class User {
 
     public void setUsername(String username) {
         this.username = username;
-    }
-
-    public String getFirebaseUid() {
-        return firebaseUid;
-    }
-
-    public void setFirebaseUid(String firebaseUid) {
-        this.firebaseUid = firebaseUid;
     }
 
     public List<Notification> getNotifications() {

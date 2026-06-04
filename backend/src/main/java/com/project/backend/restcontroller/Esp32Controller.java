@@ -30,9 +30,11 @@ public class Esp32Controller {
     public CompletableFuture<ResponseEntity<?>> getConfig(@PathVariable String adresseMac) {
         return systemeArrosageStateService.getSystemState()
                 .<ResponseEntity<?>>thenApply(state -> {
-                    String modeActif = state.getModeActif() != null ? state.getModeActif() : "AUTO";
-                    String modeFonctionnement = "MANUEL".equalsIgnoreCase(modeActif) ? "MANUEL" : "AUTOMATIQUE";
                     boolean etatPompeManuel = state.getPompeActive() != null ? state.getPompeActive() : false;
+                    String modeActif = state.getModeActif() != null ? state.getModeActif() : "AUTO";
+                    String modeFonctionnement = etatPompeManuel
+                            ? "MANUEL"
+                            : ("MANUEL".equalsIgnoreCase(modeActif) ? "MANUEL" : "AUTOMATIQUE");
 
                     // Retrieve thresholds from active plans if any exist
                     List<PlanArrosageAccepte> plans = planRepository.findAll();
@@ -53,6 +55,8 @@ public class Esp32Controller {
                         planningActif = true;
                     }
 
+                    boolean planningActifForDevice = planningActif || etatPompeManuel;
+
                     Map<String, Object> response = new HashMap<>();
                     response.put("modeFonctionnement", modeFonctionnement);
                     response.put("etatPompeManuel", etatPompeManuel);
@@ -60,9 +64,9 @@ public class Esp32Controller {
                     response.put("seuilHumiditeMax", seuilHumiditeMax);
                     response.put("seuilNiveauEauMin", 20.0);
                     response.put("seuilNiveauEauMax", 100.0);
-                    response.put("dureeMaxPompeSecondes", 30);
-                    response.put("intervalleLectureSecondes", 10);
-                    response.put("planningActif", planningActif);
+                    response.put("dureeMaxPompeSecondes", 180);
+                    response.put("intervalleLectureSecondes", 2);
+                    response.put("planningActif", planningActifForDevice);
 
                     return ResponseEntity.ok(response);
                 })
@@ -75,9 +79,9 @@ public class Esp32Controller {
         try {
             Double humiditeSol = payload.get("humiditeSol") != null ? Double.valueOf(payload.get("humiditeSol").toString()) : null;
             Double niveauEau = payload.get("niveauEau") != null ? Double.valueOf(payload.get("niveauEau").toString()) : null;
-            
+
             systemeArrosageStateService.saveSensorData(humiditeSol, niveauEau, null);
-            
+
             return ResponseEntity.ok(Map.of(
                     "success", true,
                     "message", "Mesure reçue avec succès"

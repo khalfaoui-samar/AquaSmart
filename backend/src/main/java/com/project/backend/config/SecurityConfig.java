@@ -50,7 +50,6 @@ public class SecurityConfig {
                 .requestMatchers("/api/esp32/**")
                 .requestMatchers("/api/sensors/**")
                 .requestMatchers("/api/cultures/**")
-                .requestMatchers("/api/planning/**")
                 .requestMatchers("/api/system/**");
     }
 
@@ -66,6 +65,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/profile").authenticated()
                         .requestMatchers("/api/auth/password").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/planning/accepter").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/planning/refuser").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
