@@ -368,8 +368,8 @@ public class PlanningController {
                     Instant.ofEpochMilli(scheduledAtEpochMs),
                     ZoneId.systemDefault()
             );
-            if (scheduledAt.isBefore(LocalDateTime.now().minusMinutes(1))) {
-                return ResponseEntity.badRequest().body(Map.of("error", "scheduledAt doit être dans le futur"));
+            if (scheduledAt.isBefore(LocalDateTime.now().minusHours(24))) {
+                return ResponseEntity.badRequest().body(Map.of("error", "scheduledAt ne doit pas être antérieur à 24 heures dans le passé"));
             }
 
             User user = userRepository.findByEmail(userDetails.getUsername())

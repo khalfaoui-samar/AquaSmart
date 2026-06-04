@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.List;
+import java.util.ArrayList;
 
 @Service
 public class DecisionService {
@@ -129,7 +131,36 @@ public class DecisionService {
         // PRISE DE DÉCISION FINALE
         // ================================================================
 
+        float levelEau = systemState.getNiveauEau() != null ? systemState.getNiveauEau().floatValue() : 100.0f;
+
         if (humiditeInsuffisante && peutIrriguer && solNecessiteArrosage) {
+            // Check water level first
+            if (levelEau < 20.0f) {
+                result.arrosageDeclenche = false;
+                result.decision = "NE_PAS_ARROSER";
+                result.raison = String.format("Niveau d'eau du réservoir insuffisant (%.1f%% < 20%%)", levelEau);
+
+                // Send email
+                String nomPlante = culture != null ? culture.getTypeCulture() : "plante";
+                try {
+                    for (User user : getTargetUsers(userId)) {
+                        emailService.sendLowWaterLevelNoWateringEmail(user.getEmail(), nomPlante);
+                    }
+                } catch (Exception e) {
+                    System.err.println("Failed to send low water level email: " + e.getMessage());
+                }
+
+                // Enregistrer l'échec dans l'historique
+                HistoriqueArrosage historique = new HistoriqueArrosage(systeme, new Date(), 0, 0, "ECHOUE");
+                if (userId != null) {
+                    userRepository.findById(userId).ifPresent(historique::setUser);
+                }
+                historiqueArrosageRepository.save(historique);
+
+                creerDiagnostic(systeme, culture, result, userId);
+                return result;
+            }
+
             // DÉCISION : ARROSER
             result.arrosageDeclenche = true;
             result.decision = "ARROSER";
@@ -181,6 +212,9 @@ public class DecisionService {
         historique.setDateArrosage(new Date());
         historique.setDuree(culture.getDureeArrosage());
         historique.setVolume(result.volumeEau);
+        if (userId != null) {
+            userRepository.findById(userId).ifPresent(historique::setUser);
+        }
         historiqueArrosageRepository.save(historique);
 
         // 3. Envoyer notification si userId fourni
@@ -400,5 +434,16 @@ public class DecisionService {
                 System.out.println("📧 Alerte réservoir vide envoyée et enregistrée");
             }
         }
+    }
+
+    private List<User> getTargetUsers(Long userId) {
+        List<User> targetUsers = new ArrayList<>();
+        if (userId != null) {
+            userRepository.findById(userId).ifPresent(targetUsers::add);
+        }
+        if (targetUsers.isEmpty()) {
+            targetUsers.addAll(userRepository.findAll());
+        }
+        return targetUsers;
     }
 }

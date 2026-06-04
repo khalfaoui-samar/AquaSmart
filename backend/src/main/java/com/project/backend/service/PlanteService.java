@@ -1,6 +1,7 @@
 package com.project.backend.service;
 
 import com.project.backend.entites.Plante;
+import com.project.backend.entites.User;
 import com.project.backend.repository.PlanteRepository;
 import com.project.backend.repository.CultureRepository;
 import com.project.backend.repository.PlanArrosageAccepteRepository;
@@ -32,11 +33,11 @@ public class PlanteService {
     // CRUD OPERATIONS
     // ================================================================
 
-    public Plante createPlante(Plante plante) {
+    public Plante createPlante(Plante plante, User user) {
         if (plante == null || plante.getNom() == null || plante.getNom().isBlank()) {
             throw new RuntimeException("Le nom de la plante est requis");
         }
-        if (planteRepository.existsByNom(plante.getNom())) {
+        if (user != null && planteRepository.existsByUserAndNom(user, plante.getNom())) {
             throw new RuntimeException("Une plante avec ce nom existe déjà");
         }
         List<com.project.backend.entites.Culture> cultures = cultureRepository.findAll();
@@ -52,6 +53,7 @@ public class PlanteService {
                 throw new RuntimeException("Plante inconnue: veuillez vérifier le nom de la plante");
             }
         }
+        plante.setUser(user);
         return planteRepository.save(plante);
     }
 
@@ -62,25 +64,35 @@ public class PlanteService {
         return normalized.replaceAll("\\p{M}", "");
     }
 
-    public List<Plante> getAllPlantes() {
-        return planteRepository.findAll();
+    public List<Plante> getAllPlantes(User user) {
+        if (user == null) {
+            return planteRepository.findAll();
+        }
+        return planteRepository.findByUser(user);
     }
 
     public Optional<Plante> getPlanteById(Long id) {
         return planteRepository.findById(id);
     }
 
-    public Optional<Plante> getPlanteByNom(String nom) {
-        return planteRepository.findByNom(nom);
+    public Optional<Plante> getPlanteByNom(String nom, User user) {
+        if (user == null) {
+            return planteRepository.findByNom(nom);
+        }
+        return planteRepository.findByUserAndNom(user, nom);
     }
 
-    public Plante updatePlante(Long id, Plante planteDetails) {
+    public Plante updatePlante(Long id, Plante planteDetails, User user) {
         Plante plante = planteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Plante non trouvée"));
 
-        // Vérifier si le nouveau nom n'est pas déjà utilisé par une autre plante
-        if (!plante.getNom().equals(planteDetails.getNom()) &&
-                planteRepository.existsByNom(planteDetails.getNom())) {
+        if (user != null && plante.getUser() != null && !plante.getUser().getId().equals(user.getId())) {
+            throw new RuntimeException("Non autorisé à modifier cette plante");
+        }
+
+        // Vérifier si le nouveau nom n'est pas déjà utilisé par une autre plante de cet utilisateur
+        if (user != null && !plante.getNom().equals(planteDetails.getNom()) &&
+                planteRepository.existsByUserAndNom(user, planteDetails.getNom())) {
             throw new RuntimeException("Une plante avec ce nom existe déjà");
         }
 
@@ -92,9 +104,13 @@ public class PlanteService {
     }
 
     @Transactional
-    public void deletePlante(Long id) {
+    public void deletePlante(Long id, User user) {
         Plante plante = planteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Plante non trouvée"));
+
+        if (user != null && plante.getUser() != null && !plante.getUser().getId().equals(user.getId())) {
+            throw new RuntimeException("Non autorisé à supprimer cette plante");
+        }
         
         // Remove referencing rows from plans_arrosage_acceptes
         planArrosageAccepteRepository.deleteByPlante(plante);
@@ -109,12 +125,18 @@ public class PlanteService {
     // RECHERCHE AVANCÉE
     // ================================================================
 
-    public List<Plante> searchPlantesByNom(String nom) {
-        return planteRepository.findByNomContainingIgnoreCase(nom);
+    public List<Plante> searchPlantesByNom(String nom, User user) {
+        if (user == null) {
+            return planteRepository.findByNomContainingIgnoreCase(nom);
+        }
+        return planteRepository.findByUserAndNomContainingIgnoreCase(user, nom);
     }
 
-    public List<Plante> getPlantesByCategorie(String categorie) {
-        return planteRepository.findByCategorie(categorie);
+    public List<Plante> getPlantesByCategorie(String categorie, User user) {
+        if (user == null) {
+            return planteRepository.findByCategorie(categorie);
+        }
+        return planteRepository.findByUserAndCategorie(user, categorie);
     }
 
     // ================================================================

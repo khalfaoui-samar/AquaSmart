@@ -20,4 +20,9 @@ public interface HistoriqueArrosageRepository extends JpaRepository<HistoriqueAr
     List<HistoriqueArrosage> findBySystemeArrosageIdAndDateArrosageBetween(Long systemeArrosageId, Date debut, Date fin);
 
     List<HistoriqueArrosage> findTop10BySystemeArrosageIdOrderByDateArrosageDesc(Long systemeArrosageId);
+
+    // User-scoped queries
+    List<HistoriqueArrosage> findByUser(com.project.backend.entites.User user);
+
+    List<HistoriqueArrosage> findByUserAndDateArrosageBetween(com.project.backend.entites.User user, Date debut, Date fin);
 }

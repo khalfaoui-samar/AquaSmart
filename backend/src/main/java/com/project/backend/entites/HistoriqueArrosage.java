@@ -15,6 +15,11 @@ public class HistoriqueArrosage {
     @JoinColumn(name = "systeme_arrosage_id", nullable = false)
     private SystemeArrosage systemeArrosage;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = true)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private User user;
+
     @Temporal(TemporalType.TIMESTAMP)
     @Column(nullable = false)
     private Date dateArrosage;
@@ -63,4 +68,7 @@ public class HistoriqueArrosage {
     public void setDuree(int duree) { this.duree = duree; }
     public float getVolume() { return volume; }
     public void setVolume(float volume) { this.volume = volume; }
+
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
 }

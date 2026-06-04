@@ -45,8 +45,6 @@ public class SecurityConfig {
     @Bean
     public WebSecurityCustomizer webSecurityCustomizer() {
         return (web) -> web.ignoring()
-                .requestMatchers("/api/plantes/**")
-                .requestMatchers("/api/plantes")
                 .requestMatchers("/api/esp32/**")
                 .requestMatchers("/api/sensors/**")
                 .requestMatchers("/api/cultures/**")

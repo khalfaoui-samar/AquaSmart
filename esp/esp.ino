@@ -1,12 +1,19 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+
 #define HUMIDITE_PIN 34
 #define TRIG_PIN     5
 #define ECHO_PIN     18
 #define RELAIS_PIN   27
-const char* ssid = "WiFi-Ens";
-const char* password = "Iset@Jendouba2020";
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+
+const char* ssid = "TUNISIETELECOM-2.4G-DAp9";
+const char* password = "Z9u9pwZC";
 String serverUrl = "http://192.168.100.7:8082";
 String adresseMac = "";
 String modeFonctionnement = "AUTOMATIQUE";
@@ -33,6 +40,16 @@ bool relaisActifLow = false;
 
 void setup() {
   Serial.begin(115200);
+
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("AquaSmart");
+  lcd.setCursor(0, 1);
+  lcd.print("Demarrage...");
+  delay(2000);
+  lcd.clear();
+
 
   pinMode(HUMIDITE_PIN, INPUT);
   pinMode(TRIG_PIN, OUTPUT);
@@ -62,6 +79,8 @@ void loop() {
   envoyerMesureAuBackend();
 
   afficherEtatSysteme();
+
+    afficherLCD();
 
   delay(intervalleLectureSecondes * 1000);
 }
@@ -398,4 +417,33 @@ void afficherEtatSysteme() {
   Serial.println(" secondes");
 
   Serial.println("==================================");
+}
+
+void afficherLCD() {
+
+  lcd.clear();
+
+  // Ligne 1
+  lcd.setCursor(0, 0);
+
+  if (humiditeSol >= seuilHumiditeMin) {
+    lcd.print("Sol: Humide");
+  } else {
+    lcd.print("Sol: Sec");
+  }
+
+  // Ligne 2
+  lcd.setCursor(0, 1);
+
+  if (etatPompe) {
+    lcd.print("P:ON ");
+  } else {
+    lcd.print("P:OFF ");
+  }
+
+  if (niveauEau > seuilNiveauEauMin) {
+    lcd.print("R:OK");
+  } else {
+    lcd.print("R:VIDE");
+  }
 }

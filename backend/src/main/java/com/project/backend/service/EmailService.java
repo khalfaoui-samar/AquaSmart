@@ -351,6 +351,70 @@ public class EmailService {
         }
     }
 
+    public void sendPumpStartedEmail(String to, String triggeredBy) {
+        MimeMessage mimeMessage = mailSender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "UTF-8");
+            helper.setFrom(fromEmail);
+            helper.setTo(to);
+            helper.setSubject("💧 AquaSmart : L'arrosage a commencé");
+
+            String html = ""
+                    + "<div style=\"font-family:Arial,sans-serif;line-height:1.5;color:#1f2937;max-width:600px;\">"
+                    + "<h2 style=\"margin:0 0 16px 0;color:#16a34a;\">💧 Arrosage en cours</h2>"
+                    + "<p style=\"margin:0 0 16px 0\">Bonjour,</p>"
+                    + "<p style=\"margin:0 0 16px 0\">La pompe d'arrosage a été activée.</p>"
+                    + "<div style=\"background:#f0fdf4;border:2px solid #16a34a;border-radius:12px;padding:20px;margin:16px 0;\">"
+                    + "<p style=\"margin:0;font-size:16px;text-align:center;\">"
+                    + "L'arrosage a <b>commencé</b> (déclenché par : <b>" + escapeHtml(triggeredBy) + "</b>)."
+                    + "</p>"
+                    + "</div>"
+                    + "<div style=\"text-align:center;margin:24px 0;\">"
+                    + "<p style=\"margin:0;color:#6b7280;font-style:italic;\">Cordialement,<br>AquaSmart</p>"
+                    + "</div>"
+                    + "</div>";
+
+            helper.setText(html, true);
+            mailSender.send(mimeMessage);
+
+            saveNotification(to, "L'arrosage a commencé (par " + triggeredBy + ")", "POMPE_ACTIVED");
+        } catch (MessagingException e) {
+            throw new RuntimeException("Erreur lors de l'envoi de l'email de démarrage de la pompe", e);
+        }
+    }
+
+    public void sendPumpStoppedEmail(String to, String stoppedBy) {
+        MimeMessage mimeMessage = mailSender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "UTF-8");
+            helper.setFrom(fromEmail);
+            helper.setTo(to);
+            helper.setSubject("🛑 AquaSmart : L'arrosage est arrêté");
+
+            String html = ""
+                    + "<div style=\"font-family:Arial,sans-serif;line-height:1.5;color:#1f2937;max-width:600px;\">"
+                    + "<h2 style=\"margin:0 0 16px 0;color:#dc2626;\">🛑 Arrosage arrêté</h2>"
+                    + "<p style=\"margin:0 0 16px 0\">Bonjour,</p>"
+                    + "<p style=\"margin:0 0 16px 0\">La pompe d'arrosage a été désactivée.</p>"
+                    + "<div style=\"background:#fee2e2;border:2px solid #dc2626;border-radius:12px;padding:20px;margin:16px 0;\">"
+                    + "<p style=\"margin:0;font-size:16px;text-align:center;\">"
+                    + "L'arrosage est <b>arrêté</b> (action par : <b>" + escapeHtml(stoppedBy) + "</b>)."
+                    + "</p>"
+                    + "</div>"
+                    + "<div style=\"text-align:center;margin:24px 0;\">"
+                    + "<p style=\"margin:0;color:#6b7280;font-style:italic;\">Cordialement,<br>AquaSmart</p>"
+                    + "</div>"
+                    + "</div>";
+
+            helper.setText(html, true);
+            mailSender.send(mimeMessage);
+
+            saveNotification(to, "L'arrosage est arrêté (par " + stoppedBy + ")", "POMPE_DESACTIVED");
+        } catch (MessagingException e) {
+            throw new RuntimeException("Erreur lors de l'envoi de l'email d'arrêt de la pompe", e);
+        }
+    }
+
     private static String escapeHtml(String value) {
         if (value == null) {
             return "";

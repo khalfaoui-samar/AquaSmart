@@ -2,13 +2,16 @@ package com.project.backend.service;
 
 import com.project.backend.entites.SensorData;
 import com.project.backend.entites.SystemeArrosageState;
+import com.project.backend.entites.User;
 import com.project.backend.repository.SensorDataRepository;
 import com.project.backend.repository.SystemeArrosageStateRepository;
+import com.project.backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -20,6 +23,12 @@ public class SystemeArrosageStateService {
 
     @Autowired
     private SensorDataRepository sensorDataRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private EmailService emailService;
 
     /**
      * Récupère l'état du système (async pour compatibilité avec l'ancien code Firebase)
@@ -54,10 +63,32 @@ public class SystemeArrosageStateService {
     public void updatePumpState(boolean activate, String userId) {
         Optional<SystemeArrosageState> stateOpt = repository.findByDeviceId("default");
         SystemeArrosageState state = stateOpt.orElseGet(() -> new SystemeArrosageState("default"));
+        
+        Boolean previousState = state.getPompeActive();
+        if (previousState == null) {
+            previousState = false;
+        }
+        
         state.setPompeActive(activate);
         state.setDernierChangementPar(userId);
         state.setDernierChangement(LocalDateTime.now());
         repository.save(state);
+
+        // Send email on transition
+        if (previousState != activate) {
+            try {
+                List<User> users = userRepository.findAll();
+                for (User user : users) {
+                    if (activate) {
+                        emailService.sendPumpStartedEmail(user.getEmail(), userId);
+                    } else {
+                        emailService.sendPumpStoppedEmail(user.getEmail(), userId);
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("Failed to send pump transition email: " + e.getMessage());
+            }
+        }
     }
 
     /**

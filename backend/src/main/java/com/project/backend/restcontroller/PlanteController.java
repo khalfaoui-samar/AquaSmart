@@ -9,6 +9,8 @@ import com.project.backend.service.PlanteService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
@@ -39,9 +41,16 @@ public class PlanteController {
     // ================================================================
 
     @PostMapping
-    public ResponseEntity<?> createPlante(@RequestBody Plante plante) {
+    public ResponseEntity<?> createPlante(
+            @RequestBody Plante plante,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
         try {
-            Plante created = planteService.createPlante(plante);
+            User user = null;
+            if (userDetails != null) {
+                user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+            }
+            Plante created = planteService.createPlante(plante, user);
             return ResponseEntity.ok(created);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()
@@ -50,28 +59,58 @@ public class PlanteController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Plante>> getAllPlantes() {
-        return ResponseEntity.ok(planteService.getAllPlantes());
+    public ResponseEntity<List<Plante>> getAllPlantes(@AuthenticationPrincipal UserDetails userDetails) {
+        User user = null;
+        if (userDetails != null) {
+            user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+        }
+        return ResponseEntity.ok(planteService.getAllPlantes(user));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> getPlanteById(@PathVariable Long id) {
+    public ResponseEntity<?> getPlanteById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        final User user = (userDetails != null)
+                ? userRepository.findByEmail(userDetails.getUsername()).orElse(null)
+                : null;
         return planteService.getPlanteById(id)
-                .map(ResponseEntity::ok)
+                .map(p -> {
+                    if (user != null && p.getUser() != null && !p.getUser().getId().equals(user.getId())) {
+                        return ResponseEntity.status(403).body(Map.of("error", "Accès refusé"));
+                    }
+                    return ResponseEntity.ok(p);
+                })
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @GetMapping("/nom/{nom}")
-    public ResponseEntity<?> getPlanteByNom(@PathVariable String nom) {
-        return planteService.getPlanteByNom(nom)
+    public ResponseEntity<?> getPlanteByNom(
+            @PathVariable String nom,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        User user = null;
+        if (userDetails != null) {
+            user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+        }
+        return planteService.getPlanteByNom(nom, user)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<?> updatePlante(@PathVariable Long id, @RequestBody Plante plante) {
+    public ResponseEntity<?> updatePlante(
+            @PathVariable Long id,
+            @RequestBody Plante plante,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
         try {
-            Plante updated = planteService.updatePlante(id, plante);
+            User user = null;
+            if (userDetails != null) {
+                user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+            }
+            Plante updated = planteService.updatePlante(id, plante, user);
             return ResponseEntity.ok(updated);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()
@@ -80,9 +119,16 @@ public class PlanteController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deletePlante(@PathVariable Long id) {
+    public ResponseEntity<?> deletePlante(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
         try {
-            planteService.deletePlante(id);
+            User user = null;
+            if (userDetails != null) {
+                user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+            }
+            planteService.deletePlante(id, user);
             return ResponseEntity.ok(Map.of("message", "Plante supprimée avec succès"));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()
@@ -95,13 +141,27 @@ public class PlanteController {
     // ================================================================
 
     @GetMapping("/search")
-    public ResponseEntity<List<Plante>> searchPlantes(@RequestParam String nom) {
-        return ResponseEntity.ok(planteService.searchPlantesByNom(nom));
+    public ResponseEntity<List<Plante>> searchPlantes(
+            @RequestParam String nom,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        User user = null;
+        if (userDetails != null) {
+            user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+        }
+        return ResponseEntity.ok(planteService.searchPlantesByNom(nom, user));
     }
 
     @GetMapping("/categorie/{categorie}")
-    public ResponseEntity<List<Plante>> getPlantesByCategorie(@PathVariable String categorie) {
-        return ResponseEntity.ok(planteService.getPlantesByCategorie(categorie));
+    public ResponseEntity<List<Plante>> getPlantesByCategorie(
+            @PathVariable String categorie,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        User user = null;
+        if (userDetails != null) {
+            user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+        }
+        return ResponseEntity.ok(planteService.getPlantesByCategorie(categorie, user));
     }
 
     @GetMapping("/categories")

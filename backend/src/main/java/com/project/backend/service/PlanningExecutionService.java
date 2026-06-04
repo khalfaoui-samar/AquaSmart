@@ -118,6 +118,7 @@ public class PlanningExecutionService {
 
                 // Enregistrer l'échec dans l'historique
                 HistoriqueArrosage historique = new HistoriqueArrosage(systeme, new java.util.Date(), 0, 0, "ECHOUE");
+                historique.setUser(user);
                 historiqueArrosageRepository.save(historique);
             }
             // 2. Si le sol est déjà humide
@@ -128,6 +129,7 @@ public class PlanningExecutionService {
 
                 // Enregistrer l'annulation dans l'historique
                 HistoriqueArrosage historique = new HistoriqueArrosage(systeme, new java.util.Date(), 0, 0, "ANNULE");
+                historique.setUser(user);
                 historiqueArrosageRepository.save(historique);
             }
             // 3. Sinon, on déclenche l'arrosage
@@ -146,6 +148,7 @@ public class PlanningExecutionService {
                 historique.setDuree(plan.getDureeMinutes());
                 historique.setVolume(plan.getQuantiteEau());
                 historique.setStatut("TERMINE");
+                historique.setUser(user);
                 historiqueArrosageRepository.save(historique);
 
                 // Créer une notification interne
@@ -180,6 +183,58 @@ public class PlanningExecutionService {
                 schedule.setFinishedAt(now);
                 manualWateringScheduleRepository.save(schedule);
                 return;
+            }
+
+            // Retrieve latest readings
+            SensorData latestData = sensorDataRepository.findTopByOrderByTimestampDesc();
+            if (latestData != null) {
+                float distance = latestData.getDistance();
+                float humiditeActuelle = latestData.getSoilMoisture().floatValue();
+                
+                // Get the threshold for the plant or default
+                float seuilHumidite = 50.0f; // Default threshold
+                if (schedule.getPlante() != null) {
+                    Culture culture = Culture.fromType(schedule.getPlante().getNom());
+                    seuilHumidite = culture.getSeuilHumiditeMin();
+                }
+
+                User user = schedule.getUser();
+                String email = user != null ? user.getEmail() : null;
+                String nomPlante = schedule.getPlante() != null ? schedule.getPlante().getNom() : "plante";
+
+                // Check water level
+                if (distance < 20.0f) {
+                    schedule.setStatus(ManualWateringSchedule.Status.FAILED);
+                    schedule.setLastError("Niveau d'eau insuffisant (distance: " + distance + ")");
+                    schedule.setFinishedAt(now);
+                    manualWateringScheduleRepository.save(schedule);
+                    
+                    if (email != null) {
+                        try {
+                            emailService.sendLowWaterLevelNoWateringEmail(email, nomPlante);
+                        } catch (Exception ex) {
+                            log.error("Failed to send low water level email", ex);
+                        }
+                    }
+                    return;
+                }
+                
+                // Check soil humidity
+                if (humiditeActuelle > seuilHumidite) {
+                    schedule.setStatus(ManualWateringSchedule.Status.FAILED);
+                    schedule.setLastError("Sol déjà humide (" + humiditeActuelle + "% > seuil: " + seuilHumidite + "%)");
+                    schedule.setFinishedAt(now);
+                    manualWateringScheduleRepository.save(schedule);
+                    
+                    if (email != null) {
+                        try {
+                            emailService.sendSoilWetNoWateringEmail(email, nomPlante, (int) humiditeActuelle);
+                        } catch (Exception ex) {
+                            log.error("Failed to send soil wet email", ex);
+                        }
+                    }
+                    return;
+                }
             }
 
             schedule.setStartedAt(now);

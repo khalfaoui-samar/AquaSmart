@@ -17,4 +17,15 @@ public interface PlanteRepository extends JpaRepository<Plante, Long> {
     List<Plante> findByCategorie(String categorie);
 
     List<Plante> findByNomContainingIgnoreCase(String nom);
+
+    // User-scoped methods
+    List<Plante> findByUser(com.project.backend.entites.User user);
+
+    Optional<Plante> findByUserAndNom(com.project.backend.entites.User user, String nom);
+
+    boolean existsByUserAndNom(com.project.backend.entites.User user, String nom);
+
+    List<Plante> findByUserAndCategorie(com.project.backend.entites.User user, String categorie);
+
+    List<Plante> findByUserAndNomContainingIgnoreCase(com.project.backend.entites.User user, String nom);
 }
